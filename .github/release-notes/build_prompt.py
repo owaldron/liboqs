@@ -1,14 +1,19 @@
 #!/usr/bin/env python3
 """Build the release-notes agent prompt for one pull request.
 
-Usage: build_prompt.py <base-sha> <head-ref> <event.json> <out.md>
+Usage: build_prompt.py <base-sha> <head-ref> <event.json> <out.md> <context.json>
 
 Runs from a checkout of the base branch. The PR head is only diffed, never
 checked out or executed. Everything taken from the PR is wrapped in a random
 per-run tag so it can't close its own section.
+
+context.json records what render.py needs to place the entry: the PR head's
+RELEASE.md, and which of its lines are in the diff (only those can carry a
+suggestion).
 """
 
 import json
+import re
 import os
 import secrets
 import subprocess
@@ -44,8 +49,25 @@ def priority(path):
     return 3
 
 
+def release_md_context(base, head):
+    """Return the PR head's RELEASE.md and the head-side lines inside diff hunks."""
+    try:
+        text = git("show", f"{head}:RELEASE.md").decode("utf-8")
+    except subprocess.CalledProcessError:
+        return None, []
+    commentable, line = [], 0
+    for row in git("diff", "-U3", base, head, "--", "RELEASE.md").decode("utf-8", "replace").splitlines():
+        hunk = re.match(r"@@ -\d+(?:,\d+)? \+(\d+)(?:,\d+)? @@", row)
+        if hunk:
+            line = int(hunk.group(1))
+        elif line and row[:1] in (" ", "+"):
+            commentable.append(line)
+            line += 1
+    return text, commentable
+
+
 def main():
-    base, head, event_path, out_path = sys.argv[1:5]
+    base, head, event_path, out_path, ctx_path = sys.argv[1:6]
     pr = json.load(open(event_path, encoding="utf-8"))["pull_request"]
     tag = "untrusted-" + secrets.token_hex(8)
 
@@ -101,6 +123,14 @@ def main():
     if size > PROMPT_LIMIT:
         sys.exit(f"prompt is {size} bytes, over the {PROMPT_LIMIT} limit")
     open(out_path, "w", encoding="utf-8").write(prompt)
+
+    release_md, commentable = release_md_context(base, head)
+    json.dump({
+        "pr": pr["number"],
+        "head_sha": git("rev-parse", head).decode().strip(),
+        "release_md": release_md,
+        "commentable_lines": commentable,
+    }, open(ctx_path, "w", encoding="utf-8"))
     print(f"prompt: {size} bytes, {len(paths)} files, {len(omitted)} omitted")
 
 

@@ -1,16 +1,18 @@
 name: Release notes check
 
-# Suggests a RELEASE.md entry for each PR, as one sticky comment.
+# Suggests a RELEASE.md entry for each PR: a sticky comment, a one-click
+# suggestion when the PR already edits RELEASE.md, and a patch artifact.
 #
 # Security model:
-# - pull_request_target runs this file and the scripts from the *base* branch,
-#   so a PR can't change what runs here. The PR head is fetched and diffed,
-#   never checked out or executed.
+# - pull_request_target always runs this file and the scripts from the
+#   repository's *default branch*, so a PR can't change what runs here. The PR
+#   head is fetched and diffed, never checked out or executed.
 # - The Copilot token is an environment secret. Restrict the `copilot`
 #   environment to the default branch so workflows pushed to other branches
 #   can't read it.
-# - The model runs with no tools. Its output is treated as untrusted and
-#   validated in a separate job, which is the only one that can write to the PR.
+# - The model runs with no tools and returns JSON. A separate job validates it
+#   and computes the placement, suggestion and patch; only that job can write
+#   to the PR.
 
 on:
   pull_request_target:
@@ -33,7 +35,7 @@ jobs:
     permissions:
       contents: read
     steps:
-      - name: Check out base branch
+      - name: Check out default branch
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # pin@v4
         with:
           persist-credentials: false
@@ -47,9 +49,11 @@ jobs:
 
       - name: Build prompt
         run: |
+          mkdir -p "$RUNNER_TEMP/out"
           base=$(git merge-base HEAD refs/release-notes/head)
           python3 -I .github/release-notes/build_prompt.py \
-            "$base" refs/release-notes/head "$GITHUB_EVENT_PATH" "$RUNNER_TEMP/prompt.md"
+            "$base" refs/release-notes/head "$GITHUB_EVENT_PATH" \
+            "$RUNNER_TEMP/prompt.md" "$RUNNER_TEMP/out/context.json"
 
       - name: Install Copilot CLI
         run: npm install -g @github/copilot@1.0.117
@@ -60,21 +64,26 @@ jobs:
           MODEL: ${{ vars.RELEASE_NOTES_MODEL }}
         run: |
           export COPILOT_HOME="$RUNNER_TEMP/copilot-home"
-          mkdir -p "$COPILOT_HOME" "$RUNNER_TEMP/out"
+          mkdir -p "$COPILOT_HOME"
           cd "$RUNNER_TEMP/out"
           copilot -p "$(cat "$RUNNER_TEMP/prompt.md")" -s \
             --no-custom-instructions --disable-builtin-mcps --no-ask-user \
             --available-tools "" --max-ai-credits 40 \
             --secret-env-vars=COPILOT_GITHUB_TOKEN \
+            --usage-output-file "$RUNNER_TEMP/usage.json" \
             ${MODEL:+--model "$MODEL"} \
-            > comment.md
-          cat comment.md
+            > agent.txt
+          cat agent.txt
+          echo "::group::Copilot usage"; cat "$RUNNER_TEMP/usage.json" || true; echo "::endgroup::"
 
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # pin@v7
         with:
-          name: release-notes-comment
-          path: ${{ runner.temp }}/out/comment.md
+          name: release-notes-agent
+          path: |
+            ${{ runner.temp }}/out/agent.txt
+            ${{ runner.temp }}/out/context.json
           retention-days: 7
+          overwrite: true
 
   post:
     needs: generate
@@ -83,7 +92,7 @@ jobs:
     permissions:
       pull-requests: write
     steps:
-      - name: Check out base branch (for the validator)
+      - name: Check out default branch (for the renderer)
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # pin@v4
         with:
           persist-credentials: false
@@ -91,13 +100,23 @@ jobs:
 
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # pin@v8
         with:
-          name: release-notes-comment
+          name: release-notes-agent
           path: ${{ runner.temp }}/in
 
-      - name: Validate
+      - name: Validate and render
         run: |
-          python3 -I .github/release-notes/validate_comment.py \
-            "$RUNNER_TEMP/in/comment.md" "$RUNNER_TEMP/final.md" "$GITHUB_REPOSITORY"
+          python3 -I .github/release-notes/render.py \
+            "$RUNNER_TEMP/in/agent.txt" "$RUNNER_TEMP/in/context.json" \
+            "$GITHUB_REPOSITORY" "$GITHUB_RUN_ID" "$GITHUB_WORKSPACE/rendered"
+
+      - name: Upload patch
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # pin@v7
+        with:
+          name: release-notes-patch
+          path: ${{ github.workspace }}/rendered/release-notes.patch
+          if-no-files-found: ignore
+          retention-days: 30
+          overwrite: true
 
       - name: Post or update sticky comment
         env:
@@ -107,8 +126,23 @@ jobs:
           id=$(gh api "repos/$GITHUB_REPOSITORY/issues/$PR/comments" --paginate \
             --jq '.[] | select(.user.login == "github-actions[bot]" and (.body | startswith("<!-- release-notes-agent -->"))) | .id' \
             | head -n1)
+          body="$GITHUB_WORKSPACE/rendered/comment.md"
           if [ -n "$id" ]; then
-            gh api -X PATCH "repos/$GITHUB_REPOSITORY/issues/comments/$id" -F body=@"$RUNNER_TEMP/final.md" > /dev/null
+            gh api -X PATCH "repos/$GITHUB_REPOSITORY/issues/comments/$id" -F body=@"$body" > /dev/null
           else
-            gh api "repos/$GITHUB_REPOSITORY/issues/$PR/comments" -F body=@"$RUNNER_TEMP/final.md" > /dev/null
+            gh api "repos/$GITHUB_REPOSITORY/issues/$PR/comments" -F body=@"$body" > /dev/null
+          fi
+
+      - name: Replace suggestion
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR: ${{ github.event.pull_request.number }}
+        run: |
+          # Earlier suggestions may point at lines that have since moved.
+          gh api "repos/$GITHUB_REPOSITORY/pulls/$PR/comments" --paginate \
+            --jq '.[] | select(.user.login == "github-actions[bot]" and (.body | startswith("<!-- release-notes-agent:suggestion -->"))) | .id' \
+            | while read -r id; do gh api -X DELETE "repos/$GITHUB_REPOSITORY/pulls/comments/$id"; done
+          s="$GITHUB_WORKSPACE/rendered/suggestion.json"
+          if [ -f "$s" ]; then
+            gh api "repos/$GITHUB_REPOSITORY/pulls/$PR/comments" --input "$s" > /dev/null
           fi
