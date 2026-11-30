@@ -194,7 +194,7 @@ PATCH_URL = "{{release-notes-patch-url}}"
 
 
 def commit_command(ctx, repo, run_id, verdict):
-    """Comment section with a command that applies, commits and pushes the patch.
+    """Comment section with two commands: apply the patch, then commit and push.
 
     The workflow replaces PATCH_URL with the artifact's download link once the
     patch has been uploaded.
@@ -202,16 +202,18 @@ def commit_command(ctx, repo, run_id, verdict):
     pr, sha = ctx["pr"], ctx["head_sha"]
     action = "Fix" if verdict == "existing_fix" else "Add"
     return (
-        f"Or run this from your checkout of this PR's branch to apply, commit (with "
-        f"`Signed-off-by`) and push the change. It stops if `HEAD` doesn't contain "
-        f"`{sha[:7]}`, the commit this was generated for:\n\n"
+        f"Or apply it from your checkout of this PR's branch. This stops if `HEAD` "
+        f"doesn't contain `{sha[:7]}`, the commit this was generated for:\n\n"
         "```sh\n"
         f"git merge-base --is-ancestor {sha} HEAD \\\n"
         f"  || {{ echo 'Check out the PR branch first: gh pr checkout {pr} -R {repo}'; false; }} \\\n"
         f'  && d=$(mktemp -d) && gh run download {run_id} -R {repo} -n release-notes-patch -D "$d" \\\n'
-        f'  && git apply "$d/release-notes.patch" \\\n'
-        f'  && git commit -s -m "{action} RELEASE.md entry for #{pr}" -- RELEASE.md \\\n'
-        "  && git push\n"
+        f'  && git apply "$d/release-notes.patch"\n'
+        "```\n\n"
+        "Check it with `git diff RELEASE.md`, then commit it yourself, or commit (with "
+        "`Signed-off-by`) and push with:\n\n"
+        "```sh\n"
+        f'git commit -s -m "{action} RELEASE.md entry for #{pr}" -- RELEASE.md && git push\n'
         "```\n\n"
         f"The patch is also [available to download]({PATCH_URL}) (sign-in required)."
     )
