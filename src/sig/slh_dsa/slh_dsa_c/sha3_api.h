@@ -15,7 +15,6 @@ extern "C"
 
 #include <stddef.h>
 #include <stdint.h>
-#include "cbmc.h"
 
   typedef struct
   { /* state context */
@@ -32,13 +31,7 @@ extern "C"
 
   /* incremental interfece */
   void sha3_init(sha3_var_t *c,
-                 size_t md_sz) /* md_sz = hash output in bytes */
-  __contract__(
-    requires(memory_no_alias(c, sizeof(sha3_var_t)))
-    requires(md_sz <= 64)
-    assigns(object_whole(c))
-  );
-
+                 size_t md_sz); /* md_sz = hash output in bytes */
   void sha3_update(sha3_var_t *c, const void *data, size_t data_sz);
   void sha3_final(sha3_var_t *c, uint8_t *md); /* digest goes to md */
 
@@ -58,12 +51,6 @@ extern "C"
 
   /* core permutation */
   void keccak_f1600(uint64_t x[25]);
-
-  /* byte access to the (native-endian) state */
-  void keccak_f1600_xor_bytes(uint64_t *state, const uint8_t *data,
-                              size_t offset, size_t length);
-  void keccak_f1600_extract_bytes(const uint64_t *state, uint8_t *data,
-                                  size_t offset, size_t length);
 
 #ifdef __cplusplus
 }

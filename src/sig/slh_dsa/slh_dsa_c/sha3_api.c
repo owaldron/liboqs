@@ -5,17 +5,19 @@
 
 /* === FIPS 202: SHA-3 hash and SHAKE eXtensible Output Functions (XOF) */
 
-#include <string.h>
 #include "sha3_api.h"
-#include "cbmc.h"
 
 /* These functions have not been optimized for performance. */
 /* initialize the context for SHA3 */
 
 void sha3_init(sha3_var_t *c, size_t md_sz)
 {
-  memset(c->st.d, 0, 25*sizeof(uint64_t));
-  
+  size_t i;
+
+  for (i = 0; i < 25; i++)
+  {
+    c->st.d[i] = 0;
+  }
   c->md_sz = md_sz; /* in SHAKE; if 0, padding done */
   c->r_sz = 200 - 2 * md_sz;
   c->pt = 0;
@@ -25,39 +27,35 @@ void sha3_init(sha3_var_t *c, size_t md_sz)
 
 void sha3_update(sha3_var_t *c, const void *data, size_t len)
 {
-  const uint8_t *in = data;
-  size_t l;
+  size_t i, j;
 
-  while (len > 0)
+  j = c->pt;
+  for (i = 0; i < len; i++)
   {
-    l = c->r_sz - c->pt;
-    if (l > len)
-    {
-      l = len;
-    }
-    keccak_f1600_xor_bytes(c->st.d, in, c->pt, l);
-    c->pt += l;
-    in += l;
-    len -= l;
-    if (c->pt >= c->r_sz)
+    c->st.b[j++] ^= ((const uint8_t *)data)[i];
+    if (j >= c->r_sz)
     {
       keccak_f1600(c->st.d);
-      c->pt = 0;
+      j = 0;
     }
   }
+  c->pt = j;
 }
 
 /* finalize and output a hash */
 
 void sha3_final(sha3_var_t *c, uint8_t *md)
 {
-  const uint8_t pad = 0x06, pad_end = 0x80;
+  size_t i;
 
-  keccak_f1600_xor_bytes(c->st.d, &pad, c->pt, 1);
-  keccak_f1600_xor_bytes(c->st.d, &pad_end, c->r_sz - 1, 1);
+  c->st.b[c->pt] ^= 0x06;
+  c->st.b[c->r_sz - 1] ^= 0x80;
   keccak_f1600(c->st.d);
 
-  keccak_f1600_extract_bytes(c->st.d, md, 0, c->md_sz);
+  for (i = 0; i < c->md_sz; i++)
+  {
+    md[i] = c->st.b[i];
+  }
 }
 
 /* compute a SHA-3 hash "md" of "md_sz" bytes from data in "in" */
@@ -76,36 +74,29 @@ void sha3(uint8_t *md, size_t md_sz, const void *in, size_t in_sz)
 
 void shake_out(sha3_var_t *c, uint8_t *out, size_t out_sz)
 {
-  const uint8_t pad = 0x1F, pad_end = 0x80;
-  size_t l;
+  size_t i, j;
 
   /* add padding on the first call */
   if (c->md_sz != 0)
   {
-    keccak_f1600_xor_bytes(c->st.d, &pad, c->pt, 1);
-    keccak_f1600_xor_bytes(c->st.d, &pad_end, c->r_sz - 1, 1);
+    c->st.b[c->pt] ^= 0x1F;
+    c->st.b[c->r_sz - 1] ^= 0x80;
     keccak_f1600(c->st.d);
     c->pt = 0;
     c->md_sz = 0;
   }
 
-  while (out_sz > 0)
+  j = c->pt;
+  for (i = 0; i < out_sz; i++)
   {
-    if (c->pt >= c->r_sz)
+    if (j >= c->r_sz)
     {
       keccak_f1600(c->st.d);
-      c->pt = 0;
+      j = 0;
     }
-    l = c->r_sz - c->pt;
-    if (l > out_sz)
-    {
-      l = out_sz;
-    }
-    keccak_f1600_extract_bytes(c->st.d, out, c->pt, l);
-    c->pt += l;
-    out += l;
-    out_sz -= l;
+    out[i] = c->st.b[j++];
   }
+  c->pt = j;
 }
 
 /* compute a SHAKE hash "md" of "md_sz" bytes from data in "in" */
