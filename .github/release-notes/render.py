@@ -190,6 +190,33 @@ def suggestion(lines, edit, commentable, head_sha, reason_line):
     return payload
 
 
+PATCH_URL = "{{release-notes-patch-url}}"
+
+
+def commit_command(ctx, repo, run_id, verdict):
+    """Comment section with a command that applies, commits and pushes the patch.
+
+    The workflow replaces PATCH_URL with the artifact's download link once the
+    patch has been uploaded.
+    """
+    pr, sha = ctx["pr"], ctx["head_sha"]
+    action = "Fix" if verdict == "existing_fix" else "Add"
+    return (
+        f"Or run this from your checkout of this PR's branch to apply, commit (with "
+        f"`Signed-off-by`) and push the change. It stops if `HEAD` doesn't contain "
+        f"`{sha[:7]}`, the commit this was generated for:\n\n"
+        "```sh\n"
+        f"git merge-base --is-ancestor {sha} HEAD \\\n"
+        f"  || {{ echo 'Check out the PR branch first: gh pr checkout {pr} -R {repo}'; false; }} \\\n"
+        f'  && d=$(mktemp -d) && gh run download {run_id} -R {repo} -n release-notes-patch -D "$d" \\\n'
+        f'  && git apply "$d/release-notes.patch" \\\n'
+        f'  && git commit -s -m "{action} RELEASE.md entry for #{pr}" -- RELEASE.md \\\n'
+        "  && git push\n"
+        "```\n\n"
+        f"The patch is also [available to download]({PATCH_URL}) (sign-in required)."
+    )
+
+
 def main():
     src, ctx_path, repo, run_id, out_dir = sys.argv[1:6]
     os.makedirs(out_dir, exist_ok=True)
@@ -245,12 +272,7 @@ def main():
             parts.append(describe(lines, edit, created))
             parts.append("```markdown\n" + "\n".join(edit[2]) + "\n```")
         parts.append(
-            f"Or apply it as a patch, from the root of your checkout of this PR's branch "
-            f"(at `{ctx['head_sha'][:7]}`):\n\n"
-            "```sh\n"
-            f'd=$(mktemp -d) && gh run download {run_id} -R {repo} -n release-notes-patch -D "$d" '
-            '&& git apply "$d/release-notes.patch"\n'
-            "```")
+            commit_command(ctx, repo, run_id, verdict))
     elif entry_lines:
         parts.append("Suggested entry:\n\n```markdown\n" + "\n".join(entry_lines) + "\n```")
 
