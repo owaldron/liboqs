@@ -74,14 +74,14 @@ def parse(raw, allowed):
     reason = data.get("reason") or ""
     notes = data.get("notes") or []
     entry = data.get("entry")
-    if not isinstance(reason, str) or len(reason) > 600:
+    if not isinstance(reason, str) or len(reason) > 300:
         raise Rejected("bad reason")
-    if not isinstance(notes, list) or len(notes) > 3 or not all(isinstance(n, str) and len(n) <= 400 for n in notes):
+    if not isinstance(notes, list) or len(notes) > 2 or not all(isinstance(n, str) and len(n) <= 300 for n in notes):
         raise Rejected("bad notes")
     for i, text in enumerate([reason, *notes]):
         check_markdown(text, allowed, "reason" if i == 0 else "notes", allow_mentions=True)
     if verdict in NEEDS_ENTRY:
-        if not isinstance(entry, str) or not entry.strip() or len(entry) > 2000:
+        if not isinstance(entry, str) or not entry.strip() or len(entry) > 1000:
             raise Rejected("missing or oversized entry")
         check_markdown(entry, allowed, "entry", allow_mentions=False)
     else:
@@ -154,17 +154,13 @@ def insertion(lines, entry_lines):
 
 def describe(lines, edit, created_section):
     start, end, new = edit
-    n = len(new)
-    count = f"{n} line{'s' if n != 1 else ''}"
     if end > start:
         span = f"line {start + 1}" if end - start == 1 else f"lines {start + 1}–{end}"
-        return f"Replace {span} of `RELEASE.md` (this PR's entry) with these {count}:"
+        return f"Replace `RELEASE.md` {span} with:"
     if created_section:
-        return (f"`RELEASE.md` has no `## Upcoming changes` section. Add these {count} "
-                f"before line {start + 1} (`{lines[start].strip()}`):" if start < len(lines)
-                else f"`RELEASE.md` has no `## Upcoming changes` section. Add these {count} at the end of the file:")
-    return (f"Add these {count} to `RELEASE.md` after line {start} (the end of the "
-            f"last entry under `## Upcoming changes`), so they become lines {start + 1}–{start + n}:")
+        where = f"before line {start + 1}" if start < len(lines) else "at the end"
+        return f"Add a new `## Upcoming changes` section to `RELEASE.md` {where}:"
+    return f"Add after `RELEASE.md` line {start}, the end of `## Upcoming changes`:"
 
 
 def suggestion(lines, edit, commentable, head_sha, reason_line):
@@ -202,20 +198,20 @@ def commit_command(ctx, repo, run_id, verdict):
     pr, sha = ctx["pr"], ctx["head_sha"]
     action = "Fix" if verdict == "existing_fix" else "Add"
     return (
-        f"Or apply it from your checkout of this PR's branch. This stops if `HEAD` "
-        f"doesn't contain `{sha[:7]}`, the commit this was generated for:\n\n"
+        "<details><summary>Apply locally</summary>\n\n"
+        f"Run this on the PR branch (it checks for `{sha[:7]}`):\n\n"
         "```sh\n"
         f"git merge-base --is-ancestor {sha} HEAD \\\n"
         f"  || {{ echo 'Check out the PR branch first: gh pr checkout {pr} -R {repo}'; false; }} \\\n"
         f'  && d=$(mktemp -d) && gh run download {run_id} -R {repo} -n release-notes-patch -D "$d" \\\n'
         f'  && git apply "$d/release-notes.patch"\n'
         "```\n\n"
-        "Check it with `git diff RELEASE.md`, then commit it yourself, or commit (with "
-        "`Signed-off-by`) and push with:\n\n"
+        "Then commit it yourself, or commit with sign-off and push:\n\n"
         "```sh\n"
         f'git commit -s -m "{action} RELEASE.md entry for #{pr}" -- RELEASE.md && git push\n'
         "```\n\n"
-        f"The patch is also [available to download]({PATCH_URL}) (sign-in required)."
+        f"[Download the patch]({PATCH_URL})\n\n"
+        "</details>"
     )
 
 
@@ -242,11 +238,11 @@ def main():
         return
 
     heads = {
-        "not_needed": "no `RELEASE.md` entry needed.",
-        "needed": "this PR needs an entry under `## Upcoming changes` in `RELEASE.md`.",
-        "probably_needed": "this PR probably needs an entry under `## Upcoming changes` in `RELEASE.md`.",
-        "existing_ok": "the `RELEASE.md` entry in this PR looks right.",
-        "existing_fix": "the `RELEASE.md` entry in this PR needs a fix.",
+        "not_needed": "not needed.",
+        "needed": "entry needed.",
+        "probably_needed": "entry probably needed.",
+        "existing_ok": "entry looks right.",
+        "existing_fix": "entry needs a fix.",
     }
     parts = [f"{MARKER}\n**Release notes:** {heads[verdict]} {reason}".rstrip()]
 
@@ -263,24 +259,23 @@ def main():
         write("release-notes.patch", patch)
 
         review = suggestion(lines, edit, ctx["commentable_lines"], ctx["head_sha"],
-                            "**Release notes:** suggested `RELEASE.md` entry for this PR.")
+                            "**Release notes:** suggested entry.")
         if review:
             json.dump(review, open(os.path.join(out_dir, "suggestion.json"), "w", encoding="utf-8"))
             anchor = review.get("start_line", review["line"])
             where = (f"line {anchor}" if anchor == review["line"] else f"lines {anchor}–{review['line']}")
-            parts.append(f"I left a suggestion on {where} of `RELEASE.md` in this PR. "
-                         "Use **Commit suggestion** on it in the *Files changed* tab to apply it.")
+            parts.append(f"Suggested fix on `RELEASE.md` {where}: use **Commit suggestion** in *Files changed*.")
         else:
             parts.append(describe(lines, edit, created))
             parts.append("```markdown\n" + "\n".join(edit[2]) + "\n```")
         parts.append(
             commit_command(ctx, repo, run_id, verdict))
     elif entry_lines:
-        parts.append("Suggested entry:\n\n```markdown\n" + "\n".join(entry_lines) + "\n```")
+        parts.append("```markdown\n" + "\n".join(entry_lines) + "\n```")
 
     parts.extend(f"- {n}" for n in notes)
     if verdict in ("needed", "probably_needed"):
-        parts.append("Add the `skip-release-notes` label if this PR doesn't need an entry.")
+        parts.append("<sub>Not needed? Add the `skip-release-notes` label.</sub>")
     write("comment.md", "\n\n".join(parts) + "\n")
     print(f"rendered: {verdict}, suggestion={'yes' if os.path.exists(os.path.join(out_dir, 'suggestion.json')) else 'no'}")
 

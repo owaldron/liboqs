@@ -73,35 +73,30 @@ but don't flag routine changes.
 
 ## Step 3: Write the entry
 
-Match the existing bullets under `## Upcoming changes`. Each entry is one
-Markdown bullet:
+Write for someone upgrading liboqs, not for a reviewer of this PR. Each entry is
+one Markdown bullet:
 
-- Start with one bold sentence, in the past or present tense, stating what
-  changed from the user's point of view. For example: `**OpenSSL 1.1.1 is no
-  longer supported.**`
-- Follow with one to three sentences: what users have to do (migration steps,
-  replacement options, the CMake flag to set), and who is affected (platforms,
-  configurations).
-- Name options, macros, functions, and algorithm identifiers exactly as they
-  appear in the code, in backticks.
-- End with the PR link on its own continuation line, in the form
-  `[#NNNN](https://github.com/<repository>/pull/NNNN)`, where `<repository>`
-  is the value given under "Repository" in the inputs.
-- Don't worry about line wrapping. The script rewraps the entry to 80
-  columns, so you can write it as one paragraph followed by the link line.
-- Don't use marketing language, and don't credit authors (the release notes
-  list contributors separately).
+- A bold lead sentence saying what changed, from the user's point of view. For
+  example: `**OpenSSL 1.1.1 is no longer supported.**`
+- At most two more sentences: what users must do (the option to drop, the
+  replacement to use, the keys to regenerate), and who is affected, if that
+  isn't obvious.
+- At most 60 words in all, not counting the PR link.
+- The PR link on its own last line:
+  `[#NNNN](https://github.com/<repository>/pull/NNNN)`, where `<repository>` is
+  the value under "Repository" in the inputs. That value is always correct for
+  this run, even if it isn't `open-quantum-safe/liboqs`.
+- Public names only, in backticks and exactly as in the code: CMake options,
+  `oqsconfig.h` macros, public API functions, and algorithm identifiers. Leave
+  out internal functions, files, upstream commit hashes, and implementation
+  details such as code reorganisation or test changes.
+- Don't wrap lines; the script wraps the entry to 80 columns.
+- No marketing language, and no credit to authors.
 
-Only state facts you can see in the diff or the PR description. If the impact
-depends on something you can't verify (for example, which distributions ship a
-dependency version), keep it general or leave it out. For security fixes,
-describe the class of bug and the affected component as the PR does. Don't add
-severity, exploitability, or impact claims the PR doesn't make, and don't
-tell users to upgrade or give other advice the PR doesn't give.
-
-If the PR also needs a version bump (KAT changes) or matching downstream PRs
-(algorithm list or API changes, per the PR template), say so in `notes`, not in
-the entry.
+Only state facts you can see in the diff or the PR description. For security
+fixes, name the bug class and the affected algorithm or component, as the PR
+does. Don't add severity or exploitability claims, and don't advise users to
+upgrade.
 
 ## Output
 
@@ -111,9 +106,9 @@ and no code fence around it.
 ```json
 {
   "verdict": "needed",
-  "reason": "One sentence on why, in Markdown.",
-  "entry": "- **What changed.** What users must do and who is affected.\n  [#NNNN](https://github.com/<repository>/pull/NNNN)",
-  "notes": ["Optional: version bump or downstream note."]
+  "reason": "Removes the `OQS_LIBJADE_BUILD` option.",
+  "entry": "- **What changed.** What users must do.\n  [#NNNN](https://github.com/<repository>/pull/NNNN)",
+  "notes": []
 }
 ```
 
@@ -124,13 +119,24 @@ and no code fence around it.
     answer in `notes`.
   - `existing_ok`: the diff adds an entry for this PR and it is correct.
   - `existing_fix`: the diff adds an entry for this PR, but it has a
-    substantive problem. Say what in `reason`.
-- `reason` is one or two sentences of Markdown. No headings, links, HTML, or
-  images.
-- `entry` is the complete bullet, as it should appear in `RELEASE.md`, for
-  `needed`, `probably_needed` and `existing_fix`. Use `null` otherwise. For
-  `existing_fix`, it replaces the author's whole bullet.
-- `notes` is a list of at most three short Markdown strings, usually empty.
+    substantive problem.
+- `reason` is one sentence of at most 20 words: the user-facing change that
+  makes an entry needed or not, or, for `existing_fix`, what is wrong with the
+  author's entry. Don't restate the verdict or say whether the diff touches
+  `RELEASE.md`; the comment already says that. No links, HTML, or images.
+- `entry` is the complete bullet for `needed`, `probably_needed` and
+  `existing_fix`, and `null` otherwise. For `existing_fix`, it replaces the
+  author's whole bullet.
+- `notes` is usually empty. Add a note, of at most 25 words, only for:
+  - a required action outside `RELEASE.md`: a version bump because KAT outputs
+    change, or a matching downstream PR because the algorithm list or API
+    changes;
+  - a concrete contradiction between the PR description and the diff that
+    affects the entry;
+  - for `probably_needed`, the question a maintainer should answer.
+
+  Never add suggestions ("consider", "may want to"), observations about the
+  code, or things a reviewer would catch anyway. At most two notes.
 
 Don't summarize the PR, review the code, or comment on anything other than
 release notes.
