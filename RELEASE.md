@@ -47,6 +47,9 @@ next release:
   1.1.1 (e.g. Ubuntu 20.04, RHEL 8, Debian 11, Amazon Linux 2) must install
   OpenSSL 3.x or configure with `-DOQS_USE_OPENSSL=OFF`.
   [#2661](https://github.com/open-quantum-safe/liboqs/pull/2661)
+- **Fixed an out-of-bounds write in ML-DSA signing.** Signing with a short
+  buffer could write past its end.
+  [#14](https://github.com/owaldron/liboqs/pull/14)
 
 ## Release notes
 
