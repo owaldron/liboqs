@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1798351697969,
+  "lastUpdate": 1798351706559,
   "repoUrl": "https://github.com/owaldron/liboqs",
   "entries": {
     "Dilithium2": [
@@ -147164,6 +147164,46 @@ window.BENCHMARK_DATA = {
           {
             "name": "FrodoKEM-976-AES decaps",
             "value": 1355814,
+            "unit": "cycles",
+            "extra": "Target platform: x86_64-Linux-7.0.0-1024-azure | Compiler: gcc (15.2.0) | Compile options: [-Wa,--noexecstack;-fomit-frame-pointer;-fdata-sections;-ffunction-sections;-Wl,--gc-sections;-Wbad-function-cast] | OQS version: 0.18.0-dev (major: 0, minor: 18, patch: 0, pre-release: -dev) | Git commit: b690bc0823f29e4e50edfd4b244400907b8f4e1c | OpenSSL enabled: Yes (OpenSSL 3.5.5 27 Jan 2026) | AES: NI | SHA-2: OpenSSL | SHA-3: AVX512VL | OQS build flags: OQS_DIST_BUILD OQS_OPT_TARGET=generic CMAKE_BUILD_TYPE=Release | CPU exts active: ADX AES AVX AVX2 AVX512 BMI1 BMI2 PCLMULQDQ VPCLMULQDQ POPCNT SSE SSE2 SSE3 | "
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "name": "ian0318git",
+            "username": "ian0318git",
+            "email": "126862701+ian0318git@users.noreply.github.com"
+          },
+          "committer": {
+            "name": "GitHub",
+            "username": "web-flow",
+            "email": "noreply@github.com"
+          },
+          "id": "b690bc0823f29e4e50edfd4b244400907b8f4e1c",
+          "message": "feat: Improve fuzzing build logic and LMS header lookup (#2602) (#2604)\n\nSigned-off-by: Ian Chang <ian0318@gmail.com>",
+          "timestamp": "2026-12-17T17:54:50Z",
+          "url": "https://github.com/owaldron/liboqs/commit/b690bc0823f29e4e50edfd4b244400907b8f4e1c"
+        },
+        "date": 1798351699768,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "FrodoKEM-976-AES keygen",
+            "value": 1063902,
+            "unit": "cycles",
+            "extra": "Target platform: x86_64-Linux-7.0.0-1024-azure | Compiler: gcc (15.2.0) | Compile options: [-Wa,--noexecstack;-fomit-frame-pointer;-fdata-sections;-ffunction-sections;-Wl,--gc-sections;-Wbad-function-cast] | OQS version: 0.18.0-dev (major: 0, minor: 18, patch: 0, pre-release: -dev) | Git commit: b690bc0823f29e4e50edfd4b244400907b8f4e1c | OpenSSL enabled: Yes (OpenSSL 3.5.5 27 Jan 2026) | AES: NI | SHA-2: OpenSSL | SHA-3: AVX512VL | OQS build flags: OQS_DIST_BUILD OQS_OPT_TARGET=generic CMAKE_BUILD_TYPE=Release | CPU exts active: ADX AES AVX AVX2 AVX512 BMI1 BMI2 PCLMULQDQ VPCLMULQDQ POPCNT SSE SSE2 SSE3 | "
+          },
+          {
+            "name": "FrodoKEM-976-AES encaps",
+            "value": 1463531,
+            "unit": "cycles",
+            "extra": "Target platform: x86_64-Linux-7.0.0-1024-azure | Compiler: gcc (15.2.0) | Compile options: [-Wa,--noexecstack;-fomit-frame-pointer;-fdata-sections;-ffunction-sections;-Wl,--gc-sections;-Wbad-function-cast] | OQS version: 0.18.0-dev (major: 0, minor: 18, patch: 0, pre-release: -dev) | Git commit: b690bc0823f29e4e50edfd4b244400907b8f4e1c | OpenSSL enabled: Yes (OpenSSL 3.5.5 27 Jan 2026) | AES: NI | SHA-2: OpenSSL | SHA-3: AVX512VL | OQS build flags: OQS_DIST_BUILD OQS_OPT_TARGET=generic CMAKE_BUILD_TYPE=Release | CPU exts active: ADX AES AVX AVX2 AVX512 BMI1 BMI2 PCLMULQDQ VPCLMULQDQ POPCNT SSE SSE2 SSE3 | "
+          },
+          {
+            "name": "FrodoKEM-976-AES decaps",
+            "value": 1401712,
             "unit": "cycles",
             "extra": "Target platform: x86_64-Linux-7.0.0-1024-azure | Compiler: gcc (15.2.0) | Compile options: [-Wa,--noexecstack;-fomit-frame-pointer;-fdata-sections;-ffunction-sections;-Wl,--gc-sections;-Wbad-function-cast] | OQS version: 0.18.0-dev (major: 0, minor: 18, patch: 0, pre-release: -dev) | Git commit: b690bc0823f29e4e50edfd4b244400907b8f4e1c | OpenSSL enabled: Yes (OpenSSL 3.5.5 27 Jan 2026) | AES: NI | SHA-2: OpenSSL | SHA-3: AVX512VL | OQS build flags: OQS_DIST_BUILD OQS_OPT_TARGET=generic CMAKE_BUILD_TYPE=Release | CPU exts active: ADX AES AVX AVX2 AVX512 BMI1 BMI2 PCLMULQDQ VPCLMULQDQ POPCNT SSE SSE2 SSE3 | "
           }
